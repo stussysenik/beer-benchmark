@@ -1,5 +1,5 @@
 import { addClient, removeClient, clientCount, type SseClient } from '../events';
-import { getStats, getAllBeers } from '../db';
+import { getStats, getAllBeers, getTop10, getAllSeasons } from '../db';
 
 export default defineEventHandler((event) => {
   setResponseStatus(event, 200);
@@ -16,11 +16,18 @@ export default defineEventHandler((event) => {
 
       const clientId = crypto.randomUUID();
 
-      const [stats, beers] = await Promise.all([getStats(), getAllBeers()]);
+      const [stats, beers, top10, seasons] = await Promise.all([
+        getStats(),
+        getAllBeers(),
+        getTop10(),
+        getAllSeasons()
+      ]);
 
       enqueue(`event: init\ndata: ${JSON.stringify({
         stats,
-        beers: beers.slice(0, 10),
+        beers: beers.slice(0, 20),
+        top10,
+        seasons,
         clients: clientCount()
       })}\n\n`);
 
