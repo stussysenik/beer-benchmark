@@ -8,7 +8,7 @@ export default defineEventHandler((event) => {
   setHeader(event, 'Connection', 'keep-alive');
 
   const stream = new ReadableStream({
-    start(controller) {
+    async start(controller) {
       const encoder = new TextEncoder();
       const enqueue = (data: string): void => {
         controller.enqueue(encoder.encode(data));
@@ -16,9 +16,11 @@ export default defineEventHandler((event) => {
 
       const clientId = crypto.randomUUID();
 
+      const [stats, beers] = await Promise.all([getStats(), getAllBeers()]);
+
       enqueue(`event: init\ndata: ${JSON.stringify({
-        stats: getStats(),
-        beers: getAllBeers().slice(0, 10),
+        stats,
+        beers: beers.slice(0, 10),
         clients: clientCount()
       })}\n\n`);
 

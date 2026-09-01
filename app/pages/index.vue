@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 // ═══════════════════════════════════════════════════════════════════
 // Prague Beer Benchmark — Fan-First Real-time Feed
 // Refactoring UI Principles Applied:
@@ -12,6 +12,17 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+
+interface LikeEvent {
+  beerId: number;
+  likeCount: number;
+  liked: boolean;
+  stats: {
+    totalBeers: number;
+    totalLikes: number;
+    totalFans: number;
+  };
+}
 
 const beers = ref([]);
 const stats = ref({ totalBeers: 0, totalLikes: 0, totalFans: 0 });
@@ -98,7 +109,8 @@ async function loadBeers() {
 
 async function loadActivityFeed() {
   try {
-    activityFeed.value = await $fetch('/api/feed?limit=20');
+    const data = await $fetch('/api/feed?limit=20');
+    activityFeed.value = data.activity ?? [];
   } catch {}
 }
 
@@ -140,7 +152,7 @@ async function handleLike(beerId) {
   }
 }
 
-function handleRemoteLike(data) {
+function handleRemoteLike(data: LikeEvent) {
   const beer = beers.value.find(b => b.id === data.beerId);
   if (beer) {
     beer.like_count = data.likeCount;

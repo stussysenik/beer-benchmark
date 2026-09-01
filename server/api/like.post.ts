@@ -10,8 +10,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'beerId is required' });
   }
 
-  const result = toggleLike(beerId, token);
-  const stats = getStats();
+  const result = await toggleLike(beerId, token);
+  const stats = await getStats();
 
   broadcast('like', {
     beerId: result.beerId,

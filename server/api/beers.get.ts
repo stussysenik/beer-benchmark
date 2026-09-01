@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
   const offset = parseInt(query.offset as string) || 0;
 
   return {
-    beers: getBeersPaginated(limit, offset),
-    stats: getStats()
+    beers: await getBeersPaginated(limit, offset),
+    stats: await getStats()
   };
 });
