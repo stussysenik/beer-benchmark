@@ -1,6 +1,6 @@
 import { getBeerTimeline } from '../../db';
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler((event) => {
   const beerId = Number(getRouterParam(event, 'beerId'));
-  return getBeerTimeline(beerId);
+  return { timeline: getBeerTimeline(beerId) };
 });

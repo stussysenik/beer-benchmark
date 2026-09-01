@@ -1,32 +1,33 @@
 // Simple in-process event bus for SSE broadcasting
-// In production you'd use Redis PubSub or similar
 
-type Client = {
+export interface SseClient {
   id: string;
   write: (data: string) => void;
-};
+}
 
-const clients = new Set<Client>();
+type Listener = (data: string) => void;
 
-export function addClient(client: Client) {
+const clients = new Set<SseClient>();
+
+export function addClient(client: SseClient): void {
   clients.add(client);
 }
 
-export function removeClient(client: Client) {
+export function removeClient(client: SseClient): void {
   clients.delete(client);
 }
 
-export function broadcast(event: string, data: any) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+export function broadcast(event: string, payload: unknown): void {
+  const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const client of clients) {
     try {
-      client.write(payload);
+      client.write(data);
     } catch {
       clients.delete(client);
     }
   }
 }
 
-export function clientCount() {
+export function clientCount(): number {
   return clients.size;
 }

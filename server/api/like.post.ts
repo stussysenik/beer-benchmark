@@ -3,19 +3,16 @@ import { broadcast } from '../events';
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const { beerId, token } = body;
+  const beerId = Number(body.beerId);
+  const token = String(body.token || `fan_${crypto.randomUUID()}`);
 
   if (!beerId) {
     throw createError({ statusCode: 400, message: 'beerId is required' });
   }
 
-  // Generate anonymous token if not provided
-  const userToken = token || `fan_${crypto.randomUUID()}`;
-
-  const result = toggleLike(Number(beerId), userToken);
+  const result = toggleLike(beerId, token);
   const stats = getStats();
 
-  // Broadcast real-time update to all SSE clients
   broadcast('like', {
     beerId: result.beerId,
     likeCount: result.likeCount,
@@ -23,9 +20,5 @@ export default defineEventHandler(async (event) => {
     stats
   });
 
-  return {
-    ...result,
-    token: userToken,
-    stats
-  };
+  return { ...result, token, stats };
 });

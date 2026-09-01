@@ -1,4 +1,4 @@
-import { addClient, removeClient, clientCount } from '../events';
+import { addClient, removeClient, clientCount, type SseClient } from '../events';
 import { getStats, getAllBeers } from '../db';
 
 export default defineEventHandler((event) => {
@@ -10,33 +10,25 @@ export default defineEventHandler((event) => {
   const stream = new ReadableStream({
     start(controller) {
       const encoder = new TextEncoder();
-
-      const send = (data: string) => {
+      const enqueue = (data: string): void => {
         controller.enqueue(encoder.encode(data));
       };
 
       const clientId = crypto.randomUUID();
 
-      // Send initial state
-      send(`event: init\ndata: ${JSON.stringify({
+      enqueue(`event: init\ndata: ${JSON.stringify({
         stats: getStats(),
         beers: getAllBeers().slice(0, 10),
         clients: clientCount()
       })}\n\n`);
 
-      // Register client for broadcasts
-      const client = {
-        id: clientId,
-        write: send
-      };
+      const client: SseClient = { id: clientId, write: enqueue };
       addClient(client);
 
-      // Heartbeat
       const heartbeat = setInterval(() => {
-        send(`: ping\n\n`);
+        enqueue(': ping\n\n');
       }, 20000);
 
-      // Cleanup on close
       event.node.req.on('close', () => {
         clearInterval(heartbeat);
         removeClient(client);

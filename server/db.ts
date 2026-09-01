@@ -44,7 +44,7 @@ function initSchema() {
   `);
 }
 
-// ─── Beer Registry ────────────────────────────────────────────────
+// ─── Types ─────────────────────────────────────────────────────────
 
 export interface Beer {
   id: number;
@@ -56,12 +56,54 @@ export interface Beer {
   color: string;
   emoji: string;
   added_at: string;
-  like_count?: number;
+  like_count: number;
 }
+
+export interface LikeResult {
+  liked: boolean;
+  beerId: number;
+  likeCount: number;
+}
+
+export interface Stats {
+  totalBeers: number;
+  totalLikes: number;
+  totalFans: number;
+}
+
+export interface TimelinePoint {
+  bucket: string;
+  likes: number;
+}
+
+export interface RecentLike {
+  beer_id: number;
+  user_token: string;
+  liked_at: string;
+  beer_name: string;
+  brewery: string;
+  emoji: string;
+  color: string;
+}
+
+interface CountRow {
+  c: number;
+}
+
+interface LikeCountRow {
+  cnt: number;
+}
+
+interface BeerIdRow {
+  beer_id: number;
+}
+
+// ─── Beer Registry ────────────────────────────────────────────────
 
 export function getAllBeers(): Beer[] {
   return getDb().prepare(`
-    SELECT b.*, COUNT(l.id) as like_count
+    SELECT b.id, b.name, b.brewery, b.style, b.abv, b.location, b.color, b.emoji, b.added_at,
+           COUNT(l.id) as like_count
     FROM beers b
     LEFT JOIN likes l ON b.id = l.beer_id
     GROUP BY b.id
@@ -71,7 +113,8 @@ export function getAllBeers(): Beer[] {
 
 export function getBeersPaginated(limit: number, offset: number): Beer[] {
   return getDb().prepare(`
-    SELECT b.*, COUNT(l.id) as like_count
+    SELECT b.id, b.name, b.brewery, b.style, b.abv, b.location, b.color, b.emoji, b.added_at,
+           COUNT(l.id) as like_count
     FROM beers b
     LEFT JOIN likes l ON b.id = l.beer_id
     GROUP BY b.id
@@ -81,43 +124,49 @@ export function getBeersPaginated(limit: number, offset: number): Beer[] {
 }
 
 export function getBeerById(id: number): Beer | undefined {
-  return getDb().prepare(`
-    SELECT b.*, COUNT(l.id) as like_count
+  const row = getDb().prepare(`
+    SELECT b.id, b.name, b.brewery, b.style, b.abv, b.location, b.color, b.emoji, b.added_at,
+           COUNT(l.id) as like_count
     FROM beers b
     LEFT JOIN likes l ON b.id = l.beer_id
     WHERE b.id = ?
     GROUP BY b.id
-  `).get(id) as Beer | undefined;
+  `).get(id);
+  return row as Beer | undefined;
 }
 
-export function addBeer(beer: { name: string; brewery: string; style?: string; abv?: number; color?: string; emoji?: string; location?: string }): Beer {
+export interface NewBeer {
+  name: string;
+  brewery: string;
+  style?: string;
+  abv?: number;
+  color?: string;
+  emoji?: string;
+  location?: string;
+}
+
+export function addBeer(input: NewBeer): Beer {
   const result = getDb().prepare(`
     INSERT INTO beers (name, brewery, style, abv, color, emoji, location)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
-    beer.name,
-    beer.brewery,
-    beer.style || '',
-    beer.abv || 0,
-    beer.color || '#f59e0b',
-    beer.emoji || '🍺',
-    beer.location || 'Prague'
+    input.name,
+    input.brewery,
+    input.style ?? '',
+    input.abv ?? 0,
+    input.color ?? '#f59e0b',
+    input.emoji ?? '🍺',
+    input.location ?? 'Prague'
   );
   return getBeerById(Number(result.lastInsertRowid))!;
 }
 
 // ─── Binary Likes ──────────────────────────────────────────────────
 
-export interface LikeResult {
-  liked: boolean;
-  beerId: number;
-  likeCount: number;
-}
-
 export function toggleLike(beerId: number, userToken: string): LikeResult {
   const existing = getDb().prepare(
     'SELECT id FROM likes WHERE beer_id = ? AND user_token = ?'
-  ).get(beerId, userToken);
+  ).get(beerId, userToken) as { id: number } | undefined;
 
   let liked: boolean;
   if (existing) {
@@ -130,20 +179,23 @@ export function toggleLike(beerId: number, userToken: string): LikeResult {
     liked = true;
   }
 
-  const count = (getDb().prepare('SELECT COUNT(*) as cnt FROM likes WHERE beer_id = ?').get(beerId) as any).cnt;
+  const countRow = getDb().prepare(
+    'SELECT COUNT(*) as cnt FROM likes WHERE beer_id = ?'
+  ).get(beerId) as LikeCountRow;
 
-  return { liked, beerId, likeCount: Number(count) };
+  return { liked, beerId, likeCount: countRow.cnt };
 }
 
 export function getUserLikes(userToken: string): number[] {
-  return getDb().prepare(
+  const rows = getDb().prepare(
     'SELECT beer_id FROM likes WHERE user_token = ?'
-  ).all(userToken).map((r: any) => r.beer_id);
+  ).all(userToken) as BeerIdRow[];
+  return rows.map((row) => row.beer_id);
 }
 
 // ─── Timeline ──────────────────────────────────────────────────────
 
-export function getBeerTimeline(beerId: number): { bucket: string; likes: number }[] {
+export function getBeerTimeline(beerId: number): TimelinePoint[] {
   return getDb().prepare(`
     SELECT
       strftime('%Y-%m-%d %H:00', liked_at) as bucket,
@@ -152,10 +204,10 @@ export function getBeerTimeline(beerId: number): { bucket: string; likes: number
     WHERE beer_id = ?
     GROUP BY bucket
     ORDER BY bucket ASC
-  `).all(beerId) as { bucket: string; likes: number }[];
+  `).all(beerId) as TimelinePoint[];
 }
 
-export function getRecentLikes(limit: number = 30) {
+export function getRecentLikes(limit: number): RecentLike[] {
   return getDb().prepare(`
     SELECT l.beer_id, l.user_token, l.liked_at,
            b.name as beer_name, b.brewery, b.emoji, b.color
@@ -163,29 +215,34 @@ export function getRecentLikes(limit: number = 30) {
     JOIN beers b ON l.beer_id = b.id
     ORDER BY l.liked_at DESC
     LIMIT ?
-  `).all(limit);
+  `).all(limit) as RecentLike[];
 }
 
 // ─── Stats ─────────────────────────────────────────────────────────
 
-export interface Stats {
-  totalBeers: number;
-  totalLikes: number;
-  totalFans: number;
-}
-
 export function getStats(): Stats {
-  const beers = (getDb().prepare('SELECT COUNT(*) as c FROM beers').get() as any).c;
-  const likes = (getDb().prepare('SELECT COUNT(*) as c FROM likes').get() as any).c;
-  const fans = (getDb().prepare('SELECT COUNT(DISTINCT user_token) as c FROM likes').get() as any).c;
-  return { totalBeers: Number(beers), totalLikes: Number(likes), totalFans: Number(fans) };
+  const beerCount = (getDb().prepare('SELECT COUNT(*) as c FROM beers').get() as CountRow).c;
+  const likeCount = (getDb().prepare('SELECT COUNT(*) as c FROM likes').get() as CountRow).c;
+  const fanCount = (getDb().prepare('SELECT COUNT(DISTINCT user_token) as c FROM likes').get() as CountRow).c;
+  return { totalBeers: beerCount, totalLikes: likeCount, totalFans: fanCount };
 }
 
-export function seedIfEmpty() {
-  const count = (getDb().prepare('SELECT COUNT(*) as c FROM beers').get() as any).c;
-  if (count > 0) return;
+// ─── Seed ─────────────────────────────────────────────────────────
 
-  const beers = [
+interface SeedBeer {
+  name: string;
+  brewery: string;
+  style: string;
+  abv: number;
+  color: string;
+  emoji: string;
+}
+
+function seedIfEmpty() {
+  const row = getDb().prepare('SELECT COUNT(*) as c FROM beers').get() as CountRow;
+  if (row.c > 0) return;
+
+  const seedData: SeedBeer[] = [
     { name: 'Světlý Ležák 12°', brewery: 'Pivovary Staré Prahy', style: 'Czech Pale Lager', abv: 5.0, color: '#f59e0b', emoji: '🍺' },
     { name: 'Tmavý Ležák 11°', brewery: 'Pivovary Staré Prahy', style: 'Dark Lager', abv: 4.3, color: '#7c2d12', emoji: '🟤' },
     { name: 'Polotmavý 13°', brewery: 'Pivovary Staré Prahy', style: 'Amber Lager', abv: 5.2, color: '#c2410c', emoji: '🟠' },
@@ -221,12 +278,15 @@ export function seedIfEmpty() {
   const insert = getDb().prepare(
     'INSERT INTO beers (name, brewery, style, abv, color, emoji, location) VALUES (?, ?, ?, ?, ?, ?, \'Prague\')'
   );
-  const insertMany = getDb().transaction((beers: typeof beers) => {
-    for (const b of beers) insert.run(b.name, b.brewery, b.style, b.abv, b.color, b.emoji);
-  });
-  insertMany(beers);
 
-  console.log(`  ✓ Seeded ${beers.length} Prague beers`);
+  const insertAll = getDb().transaction((beers: SeedBeer[]) => {
+    for (const b of beers) {
+      insert.run(b.name, b.brewery, b.style, b.abv, b.color, b.emoji);
+    }
+  });
+
+  insertAll(seedData);
+  console.log(`  ✓ Seeded ${seedData.length} Prague beers`);
 }
 
 // Initialize on import
