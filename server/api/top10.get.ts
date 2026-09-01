@@ -1,7 +1,14 @@
-import { getTop10 } from '../db';
+import { getTop10, getStats } from '../db';
+import { seasons } from '../data';
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const season = query.season as string | undefined;
-  return { top10: await getTop10(season) };
+
+  const [top10, stats] = await Promise.all([
+    getTop10(season),
+    getStats()
+  ]);
+
+  return { top10, stats, seasons };
 });

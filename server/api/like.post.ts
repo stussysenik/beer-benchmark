@@ -1,34 +1,18 @@
-import { toggleLike, getStats, getCurrentSeasonSlug } from '../db';
-import { broadcast } from '../events';
+import { toggleLike, getStats } from '../db';
+import { getCurrentSeasonSlug } from '../data';
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
   const beerId = Number(body.beerId);
   const token = String(body.token || `fan_${crypto.randomUUID()}`);
-  const seasonSlug = body.season as string | undefined;
+  const season = String(body.season || getCurrentSeasonSlug());
 
   if (!beerId) {
     throw createError({ statusCode: 400, message: 'beerId is required' });
   }
 
-  // Resolve season if not provided (use current)
-  let seasonId: number | undefined;
-  if (seasonSlug) {
-    const { getSeasonBySlug } = await import('../db');
-    const season = await getSeasonBySlug(seasonSlug);
-    seasonId = season?.id;
-  }
-
-  const result = await toggleLike(beerId, token, seasonId);
+  const result = await toggleLike(beerId, token, season);
   const stats = await getStats();
 
-  broadcast('like', {
-    beerId: result.beerId,
-    likeCount: result.likeCount,
-    liked: result.liked,
-    stats,
-    season: seasonSlug || getCurrentSeasonSlug()
-  });
-
-  return { ...result, token, stats };
+  return { ...result, token, stats, season };
 });

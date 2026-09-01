@@ -1,16 +1,14 @@
-import { getAllBeers, getStats, getTop10 } from '../db';
+import { getTop10, getStats } from '../db';
+import { beers, bars, seasons } from '../data';
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const season = query.season as string | undefined;
-  const limit = Math.min(parseInt(query.limit as string) || 30, 100);
-  const offset = parseInt(query.offset as string) || 0;
 
-  const [beers, stats, top10] = await Promise.all([
-    getAllBeers().then(b => b.slice(offset, offset + limit)),
-    getStats(),
-    getTop10(season)
+  const [top10, stats] = await Promise.all([
+    getTop10(season),
+    getStats()
   ]);
 
-  return { beers, stats, top10 };
+  return { top10, stats, beers, bars, seasons };
 });

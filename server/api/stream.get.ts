@@ -1,5 +1,6 @@
-import { addClient, removeClient, clientCount, type SseClient } from '../events';
-import { getStats, getAllBeers, getTop10, getAllSeasons } from '../db';
+import { type SseClient, addClient, removeClient, clientCount } from '../events';
+import { getStats, getTop10 } from '../db';
+import { beers, bars, seasons, getCurrentSeasonSlug } from '../data';
 
 export default defineEventHandler((event) => {
   setResponseStatus(event, 200);
@@ -15,28 +16,16 @@ export default defineEventHandler((event) => {
       };
 
       const clientId = crypto.randomUUID();
-
-      const [stats, beers, top10, seasons] = await Promise.all([
-        getStats(),
-        getAllBeers(),
-        getTop10(),
-        getAllSeasons()
-      ]);
+      const [stats, top10] = await Promise.all([getStats(), getTop10()]);
 
       enqueue(`event: init\ndata: ${JSON.stringify({
-        stats,
-        beers: beers.slice(0, 20),
-        top10,
-        seasons,
-        clients: clientCount()
+        stats, top10, beers, bars, seasons, clients: clientCount()
       })}\n\n`);
 
       const client: SseClient = { id: clientId, write: enqueue };
       addClient(client);
 
-      const heartbeat = setInterval(() => {
-        enqueue(': ping\n\n');
-      }, 20000);
+      const heartbeat = setInterval(() => enqueue(': ping\n\n'), 20000);
 
       event.node.req.on('close', () => {
         clearInterval(heartbeat);
